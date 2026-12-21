@@ -1,7 +1,8 @@
 import os
 import logging
 import discord
-import aiosqlite 
+import aiosqlite
+
 from discord.ext import commands
 from discord import app_commands
 
@@ -14,8 +15,6 @@ DB_PATH = os.getenv("WELCOME_DB_PATH", "data/welcome.db")
 RED = 0xB5122A
 BLACK = 0x0B0B0F
 
-WELCOME_BANNER_URL = "PASTE_WELCOME_BANNER_URL_HERE"
-GOODBYE_BANNER_URL = "PASTE_GOODBYE_BANNER_URL_HERE"
 
 logger = logging.getLogger("Chess King.Welcome")
 
@@ -154,7 +153,6 @@ class WelcomeSystem(commands.Cog):
 
             inviter = None
 
-            # Only count when one invite clearly increased.
             if len(increased) == 1:
                 inviter = increased[0].inviter
 
@@ -220,7 +218,10 @@ class WelcomeSystem(commands.Cog):
             color=RED
         )
 
-        embed.set_thumbnail(
+        # NEW MEMBER PROFILE PICTURE
+        # Replaces the old welcome banner
+
+        embed.set_image(
             url=member.display_avatar.url
         )
 
@@ -260,9 +261,6 @@ class WelcomeSystem(commands.Cog):
         embed.set_footer(
             text="Chess King • Welcome to the Kingdom"
         )
-
-        if WELCOME_BANNER_URL.startswith("https://"):
-            embed.set_image(url=WELCOME_BANNER_URL)
 
         await channel.send(
             content=f"Welcome {member.mention}!",
