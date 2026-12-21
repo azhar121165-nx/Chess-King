@@ -14,7 +14,7 @@ from database.db import initialize_database, DB_PATH
 TOKEN = os.getenv("DISCORD_TOKEN")
 DEFAULT_PREFIX = "ck"
 
-COMMANDS_FOLDER = "commands"
+COMMANDS_FOLDER = "Commands"
 
 # ============================================================
 # LOGGING
