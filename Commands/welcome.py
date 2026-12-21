@@ -2,8 +2,9 @@ import os
 import logging
 import discord
 import aiosqlite
-WELCOME_BANNER_URL = os.getenv("https://cdn.discordapp.com/attachments/1581587152985395292/1584530565913255966/1797851590478.jpg?ex=6b2a5c96&is=6b290b16&hm=95112139cb4f3aa4b62a560a32031867e85c6daf2a22155aa82f6011a76ee9b7&")
-GOODBYE_BANNER_URL = os.getenv("https://cdn.discordapp.com/attachments/1581587152985395292/1584530637057036288/1797851593046.jpg?ex=6b2a5ca7&is=6b290b27&hm=89852926629f1126fe4604f0b4aa38b583f9aff5a9afaf4198adbe632ec52fc1&")
+WELCOME_BANNER_URL = "https://cdn.discordapp.com/attachments/1581587152985395292/1584530565913255966/1797851590478.jpg?ex=6b2a5c96&is=6b290b16&hm=95112139cb4f3aa4b62a560a32031867e85c6daf2a22155aa82f6011a76ee9b7&"
+
+GOODBYE_BANNER_URL = "https://cdn.discordapp.com/attachments/1581587152985395292/1584530637057036288/1797851593046.jpg?ex=6b2a5ca7&is=6b290b27&hm=89852926629f1126fe4604f0b4aa38b583f9aff5a9afaf4198adbe632ec52fc1&"
 from discord.ext import commands
 from discord import app_commands
 
