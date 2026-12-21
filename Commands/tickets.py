@@ -13,7 +13,7 @@ from discord import app_commands
 # ============================================================
 
 DB_PATH = "data/tickets.db"
-PURPLE = 0x292438
+DARK = 0x000000
 ACCENT = 0x8064C9
 
 logger = logging.getLogger("ChessKing.Tickets")
