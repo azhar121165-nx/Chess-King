@@ -1,8 +1,10 @@
 import os
 import aiosqlite
 
-DB_PATH = os.getenv("BOT_DB_PATH", "data/bot.db")
+db_directory = os.path.dirname(DB_PATH)
 
+if db_directory:
+    os.makedirs(db_directory, exist_ok=True)
 
 async def initialize_database():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
