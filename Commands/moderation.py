@@ -1,4 +1,4 @@
-from discord import app_commandsimport discord
+import discord
 import aiosqlite
 import logging
 
@@ -88,13 +88,42 @@ class Moderation(commands.Cog):
 
         return embed
 
-    async def respond(self, ctx, embed=None, message=None, ephemeral=False):
+    # ========================================================
+    # RESPONSE HANDLER
+    # ========================================================
 
-        await ctx.send(
-            content=message,
-            embed=embed,
-            ephemeral=ephemeral
-        )
+    async def respond(
+        self,
+        ctx,
+        embed=None,
+        message=None,
+        ephemeral=False
+    ):
+
+        if ctx.interaction:
+
+            if ctx.interaction.response.is_done():
+
+                await ctx.interaction.followup.send(
+                    content=message,
+                    embed=embed,
+                    ephemeral=ephemeral
+                )
+
+            else:
+
+                await ctx.interaction.response.send_message(
+                    content=message,
+                    embed=embed,
+                    ephemeral=ephemeral
+                )
+
+        else:
+
+            await ctx.send(
+                content=message,
+                embed=embed
+            )
 
     # ========================================================
     # TARGET PROTECTION
@@ -103,48 +132,65 @@ class Moderation(commands.Cog):
     async def check_target(self, ctx, member):
 
         if member.id == ctx.author.id:
+
             await self.respond(
                 ctx,
                 message="❌ You cannot moderate yourself.",
                 ephemeral=True
             )
+
             return False
 
         if member.id == ctx.guild.owner_id:
+
             await self.respond(
                 ctx,
                 message="❌ You cannot moderate the server owner.",
                 ephemeral=True
             )
+
             return False
 
         if ctx.author.id != ctx.guild.owner_id:
+
             if member.top_role >= ctx.author.top_role:
+
                 await self.respond(
                     ctx,
                     message="❌ Your role must be higher than the target's role.",
                     ephemeral=True
                 )
+
                 return False
 
-        bot_member = ctx.guild.me
+        bot_member = (
+            ctx.guild.me
+            or ctx.guild.get_member(self.bot.user.id)
+        )
 
         if bot_member is None:
             return False
 
         if member.top_role >= bot_member.top_role:
+
             await self.respond(
                 ctx,
                 message="❌ Chess King cannot moderate this member because of role hierarchy.",
                 ephemeral=True
             )
+
             return False
 
         return True
 
+    # ========================================================
+    # MEMBER NOTIFICATION
+    # ========================================================
+
     async def notify_member(self, member, action, reason):
 
         try:
+
             embed = self.make_embed(
                 f"SERVER {action}",
                 f"You received a moderation action in a server.\n\n"
@@ -208,6 +254,7 @@ class Moderation(commands.Cog):
     async def unban(self, ctx, user_id: str, *, reason="No reason provided"):
 
         if not user_id.isdigit():
+
             return await self.respond(
                 ctx,
                 message="❌ Enter a valid Discord user ID.",
@@ -215,6 +262,7 @@ class Moderation(commands.Cog):
             )
 
         try:
+
             user = await self.bot.fetch_user(int(user_id))
 
             await ctx.guild.unban(
@@ -223,6 +271,7 @@ class Moderation(commands.Cog):
             )
 
         except discord.NotFound:
+
             return await self.respond(
                 ctx,
                 message="❌ This user is not banned.",
@@ -283,7 +332,7 @@ class Moderation(commands.Cog):
 
     @commands.hybrid_command(
         name="softban",
-        description="Ban and unban a member to remove their recent messages."
+        description="Ban and unban a member to remove recent messages."
     )
     @commands.guild_only()
     @commands.has_permissions(ban_members=True)
@@ -449,6 +498,7 @@ class Moderation(commands.Cog):
                 rows = await cursor.fetchall()
 
         if not rows:
+
             return await self.respond(
                 ctx,
                 message=f"✅ {member.mention} has no active warnings.",
@@ -498,6 +548,7 @@ class Moderation(commands.Cog):
             await db.commit()
 
         if cursor.rowcount == 0:
+
             return await self.respond(
                 ctx,
                 message="❌ Active warning case not found.",
@@ -563,7 +614,8 @@ class Moderation(commands.Cog):
     @commands.bot_has_permissions(manage_messages=True, read_message_history=True)
     async def purge(self, ctx, amount: commands.Range[int, 1, 100]):
 
-        await ctx.defer(ephemeral=True)
+        if ctx.interaction:
+            await ctx.defer(ephemeral=True)
 
         deleted = await ctx.channel.purge(limit=amount)
 
@@ -693,6 +745,7 @@ class Moderation(commands.Cog):
                 rows = await cursor.fetchall()
 
         if not rows:
+
             return await self.respond(
                 ctx,
                 message="No moderation history found.",
