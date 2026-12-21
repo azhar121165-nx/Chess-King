@@ -14,7 +14,7 @@ from discord import app_commands
 
 logger = logging.getLogger("ChessKing.AFK")
 
-GOLD = 0xC9A86A
+
 DARK = 0x171717
 
 DB_PATH = os.getenv(
