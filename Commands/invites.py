@@ -14,7 +14,7 @@ from database.db import DB_PATH
 # CHESS KING | PREMIUM INVITE TRACKING
 # ============================================================
 
-TEAL = 0x20D6C2
+TEAL = 0x000000
 PAGE_SIZE = 10
 FAKE_ACCOUNT_DAYS = 7
 
