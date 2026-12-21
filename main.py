@@ -13,7 +13,12 @@ from database.db import initialize_database, DB_PATH
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 DEFAULT_PREFIX = "ck"
-
+bot = commands.Bot(
+    command_prefix=commands.when_mentioned_or("ck ", "CK "),
+    intents=intents,
+    case_insensitive=True,
+    
+)
 COMMANDS_FOLDER = "Commands"
 
 # ============================================================
