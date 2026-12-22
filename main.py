@@ -1,10 +1,14 @@
 import os
 import asyncio
 import logging
+from pathlib import Path
+
 import discord
 import aiosqlite
 
 from discord.ext import commands
+from discord import app_commands
+
 from database.db import initialize_database, DB_PATH
 
 
@@ -14,7 +18,15 @@ from database.db import initialize_database, DB_PATH
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 DEFAULT_PREFIX = "ck"
-COMMANDS_FOLDER = "Commands"
+
+BASE_DIR = Path(__file__).resolve().parent
+
+EXTENSION_FOLDERS = [
+    "Commands",
+    "game",
+]
+
+DEV_GUILD_ID = os.getenv("DEV_GUILD_ID")
 
 
 # ============================================================
@@ -48,14 +60,15 @@ intents.moderation = True
 
 async def get_prefix(bot, message):
 
+    default = commands.when_mentioned_or(
+        DEFAULT_PREFIX,
+        DEFAULT_PREFIX.upper()
+    )(bot, message)
+
     if message.guild is None:
-        return commands.when_mentioned_or(
-            DEFAULT_PREFIX,
-            DEFAULT_PREFIX.upper()
-        )(bot, message)
+        return default
 
     try:
-
         async with aiosqlite.connect(DB_PATH) as db:
 
             async with db.execute(
@@ -69,7 +82,11 @@ async def get_prefix(bot, message):
 
                 result = await cursor.fetchone()
 
-        prefix = result[0] if result and result[0] else DEFAULT_PREFIX
+        prefix = (
+            result[0]
+            if result and result[0]
+            else DEFAULT_PREFIX
+        )
 
         return commands.when_mentioned_or(
             prefix,
@@ -77,13 +94,8 @@ async def get_prefix(bot, message):
         )(bot, message)
 
     except Exception:
-
         logger.exception("Prefix database error.")
-
-        return commands.when_mentioned_or(
-            DEFAULT_PREFIX,
-            DEFAULT_PREFIX.upper()
-        )(bot, message)
+        return default
 
 
 # ============================================================
@@ -101,60 +113,167 @@ class ChessKingBot(commands.Bot):
             help_command=None
         )
 
-    async def setup_hook(self):
+        self.loaded_extensions = []
+        self.failed_extensions = []
 
-        # DATABASE INITIALIZATION
-        try:
+    # --------------------------------------------------------
+    # LOAD EXTENSIONS
+    # --------------------------------------------------------
 
-            await initialize_database()
+    async def load_all_extensions(self):
 
-            logger.info("Database initialized successfully.")
+        for folder in EXTENSION_FOLDERS:
 
-        except Exception:
+            folder_path = BASE_DIR / folder
 
-            logger.exception("Database initialization failed.")
-            raise
+            if not folder_path.exists():
 
-        # COMMANDS DIRECTORY
-        os.makedirs(COMMANDS_FOLDER, exist_ok=True)
-
-        # AUTOMATIC COMMAND LOADING
-        for filename in sorted(os.listdir(COMMANDS_FOLDER)):
-
-            if not filename.endswith(".py"):
-                continue
-
-            if filename.startswith("_"):
-                continue
-
-            extension = f"{COMMANDS_FOLDER}.{filename[:-3]}"
-
-            try:
-
-                await self.load_extension(extension)
-
-                logger.info("Loaded extension: %s", extension)
-
-            except Exception:
-
-                logger.exception(
-                    "Failed to load extension: %s",
-                    extension
+                logger.warning(
+                    "Extension folder does not exist: %s",
+                    folder
                 )
 
-        # GLOBAL SLASH COMMAND SYNC
+                continue
+
+            if not folder_path.is_dir():
+                continue
+
+            init_file = folder_path / "__init__.py"
+
+            if not init_file.exists():
+                init_file.touch()
+
+            files = sorted(folder_path.glob("*.py"))
+
+            for file in files:
+
+                if file.name.startswith("_"):
+                    continue
+
+                extension = f"{folder}.{file.stem}"
+
+                try:
+
+                    await self.load_extension(extension)
+
+                    self.loaded_extensions.append(extension)
+
+                    logger.info(
+                        "[LOADED] %s",
+                        extension
+                    )
+
+                except Exception as error:
+
+                    self.failed_extensions.append(extension)
+
+                    logger.exception(
+                        "[FAILED] %s: %s",
+                        extension,
+                        error
+                    )
+
+        logger.info("------------------------------------")
+
+        logger.info(
+            "Extensions loaded: %s",
+            len(self.loaded_extensions)
+        )
+
+        logger.info(
+            "Extensions failed: %s",
+            len(self.failed_extensions)
+        )
+
+        logger.info("------------------------------------")
+
+    # --------------------------------------------------------
+    # SLASH COMMAND SYNCHRONIZATION
+    # --------------------------------------------------------
+
+    async def sync_commands(self):
+
         try:
 
             synced = await self.tree.sync()
 
             logger.info(
-                "Successfully synced %s slash commands.",
+                "[SLASH] Global commands synced: %s",
                 len(synced)
             )
 
         except Exception:
 
-            logger.exception("Slash command synchronization failed.")
+            logger.exception(
+                "Global slash command synchronization failed."
+            )
+
+        # Optional development server synchronization.
+        # Set DEV_GUILD_ID in Render for faster testing.
+
+        if DEV_GUILD_ID:
+
+            try:
+
+                guild = discord.Object(
+                    id=int(DEV_GUILD_ID)
+                )
+
+                self.tree.copy_global_to(guild=guild)
+
+                guild_synced = await self.tree.sync(
+                    guild=guild
+                )
+
+                logger.info(
+                    "[SLASH] Development guild commands synced: %s",
+                    len(guild_synced)
+                )
+
+            except ValueError:
+
+                logger.error(
+                    "DEV_GUILD_ID must contain a valid server ID."
+                )
+
+            except Exception:
+
+                logger.exception(
+                    "Development guild slash sync failed."
+                )
+
+    # --------------------------------------------------------
+    # STARTUP
+    # --------------------------------------------------------
+
+    async def setup_hook(self):
+
+        logger.info("Initializing Chess King...")
+
+        # DATABASE
+        try:
+
+            await initialize_database()
+
+            logger.info(
+                "[DATABASE] Initialized successfully."
+            )
+
+        except Exception:
+
+            logger.exception(
+                "[DATABASE] Initialization failed."
+            )
+
+            raise
+
+        # EXTENSIONS
+        await self.load_all_extensions()
+
+        # SLASH COMMANDS
+        await self.sync_commands()
+
+        logger.info("Chess King startup setup completed.")
 
 
 # ============================================================
@@ -172,11 +291,32 @@ bot = ChessKingBot()
 async def on_ready():
 
     logger.info("========================================")
+
     logger.info("CHESS KING IS ONLINE")
-    logger.info("Bot Name: %s", bot.user)
+
+    logger.info("Bot: %s", bot.user)
+
     logger.info("Bot ID: %s", bot.user.id)
-    logger.info("Connected Servers: %s", len(bot.guilds))
+
+    logger.info("Servers: %s", len(bot.guilds))
+
     logger.info("Default Prefix: %s", DEFAULT_PREFIX)
+
+    logger.info(
+        "Loaded Extensions: %s",
+        len(bot.loaded_extensions)
+    )
+
+    logger.info(
+        "Failed Extensions: %s",
+        len(bot.failed_extensions)
+    )
+
+    logger.info(
+        "Registered Slash Commands: %s",
+        len(bot.tree.get_commands())
+    )
+
     logger.info("========================================")
 
 
@@ -195,6 +335,7 @@ async def on_command_error(ctx, error):
         await ctx.send(
             "You don't have permission to use this command."
         )
+
         return
 
     if isinstance(error, commands.BotMissingPermissions):
@@ -202,6 +343,7 @@ async def on_command_error(ctx, error):
         await ctx.send(
             "Chess King is missing the required permissions."
         )
+
         return
 
     if isinstance(error, commands.MissingRequiredArgument):
@@ -209,13 +351,73 @@ async def on_command_error(ctx, error):
         await ctx.send(
             "You're missing a required command argument."
         )
+
+        return
+
+    if isinstance(error, commands.NoPrivateMessage):
+
+        await ctx.send(
+            "This command can only be used inside a server."
+        )
+
         return
 
     logger.error(
-        "Command error: %s",
+        "Prefix command error: %s",
         error,
-        exc_info=(type(error), error, error.__traceback__)
+        exc_info=(
+            type(error),
+            error,
+            error.__traceback__
+        )
     )
+
+
+# ============================================================
+# CHESS KING | SLASH COMMAND ERRORS
+# ============================================================
+
+@bot.tree.error
+async def slash_command_error(interaction, error):
+
+    original = getattr(error, "original", error)
+
+    logger.error(
+        "Slash command error: %s",
+        original,
+        exc_info=(
+            type(original),
+            original,
+            original.__traceback__
+        )
+    )
+
+    message = (
+        "Chess King encountered an error while executing "
+        "that command. Please try again."
+    )
+
+    try:
+
+        if interaction.response.is_done():
+
+            await interaction.followup.send(
+                message,
+                ephemeral=True
+            )
+
+        else:
+
+            await interaction.response.send_message(
+                message,
+                ephemeral=True
+            )
+
+    except discord.HTTPException:
+
+        logger.exception(
+            "Could not send slash command error response."
+        )
 
 
 # ============================================================
@@ -232,6 +434,18 @@ async def on_error(event, *args, **kwargs):
 
 
 # ============================================================
+# CHESS KING | SHUTDOWN
+# ============================================================
+
+async def shutdown():
+
+    logger.info("Shutting down Chess King...")
+
+    if not bot.is_closed():
+        await bot.close()
+
+
+# ============================================================
 # CHESS KING | START BOT
 # ============================================================
 
@@ -245,9 +459,27 @@ async def main():
 
     logger.info("Starting Chess King...")
 
-    async with bot:
+    try:
 
-        await bot.start(TOKEN)
+        async with bot:
+
+            await bot.start(TOKEN)
+
+    except discord.LoginFailure:
+
+        logger.critical(
+            "Invalid Discord bot token."
+        )
+
+        raise
+
+    except Exception:
+
+        logger.exception(
+            "Chess King stopped unexpectedly."
+        )
+
+        raise
 
 
 # ============================================================
@@ -256,4 +488,10 @@ async def main():
 
 if __name__ == "__main__":
 
-    asyncio.run(main())
+    try:
+
+        asyncio.run(main())
+
+    except KeyboardInterrupt:
+
+        logger.info("Chess King stopped manually.")
