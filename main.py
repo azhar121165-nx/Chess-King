@@ -1,4 +1,5 @@
 import os
+import asyncio
 import logging
 import discord
 import aiosqlite
@@ -8,21 +9,16 @@ from database.db import initialize_database, DB_PATH
 
 
 # ============================================================
-# CHESS KING CONFIGURATION
+# CHESS KING | CONFIGURATION
 # ============================================================
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 DEFAULT_PREFIX = "ck"
-bot = commands.Bot(
-    command_prefix=commands.when_mentioned_or("ck ", "CK "),
-    intents=intents,
-    case_insensitive=True,
-    
-)
 COMMANDS_FOLDER = "Commands"
 
+
 # ============================================================
-# LOGGING
+# CHESS KING | LOGGING
 # ============================================================
 
 logging.basicConfig(
@@ -34,16 +30,34 @@ logger = logging.getLogger("Chess King")
 
 
 # ============================================================
-# DATABASE PREFIX SYSTEM
+# CHESS KING | INTENTS
+# ============================================================
+
+intents = discord.Intents.default()
+
+intents.guilds = True
+intents.members = True
+intents.messages = True
+intents.message_content = True
+intents.moderation = True
+
+
+# ============================================================
+# CHESS KING | PREFIX SYSTEM
 # ============================================================
 
 async def get_prefix(bot, message):
 
     if message.guild is None:
-        return DEFAULT_PREFIX
+        return commands.when_mentioned_or(
+            DEFAULT_PREFIX,
+            DEFAULT_PREFIX.upper()
+        )(bot, message)
 
     try:
+
         async with aiosqlite.connect(DB_PATH) as db:
+
             async with db.execute(
                 """
                 SELECT prefix
@@ -55,46 +69,56 @@ async def get_prefix(bot, message):
 
                 result = await cursor.fetchone()
 
-        return result[0] if result else DEFAULT_PREFIX
+        prefix = result[0] if result and result[0] else DEFAULT_PREFIX
+
+        return commands.when_mentioned_or(
+            prefix,
+            prefix.upper()
+        )(bot, message)
 
     except Exception:
-        logger.exception("Failed to retrieve server prefix.")
-        return DEFAULT_PREFIX
+
+        logger.exception("Prefix database error.")
+
+        return commands.when_mentioned_or(
+            DEFAULT_PREFIX,
+            DEFAULT_PREFIX.upper()
+        )(bot, message)
 
 
 # ============================================================
-# CHESS KING BOT CLASS
+# CHESS KING | BOT CLASS
 # ============================================================
 
 class ChessKingBot(commands.Bot):
 
     def __init__(self):
 
-        intents = discord.Intents.default()
-
-        intents.guilds = True
-        intents.members = True
-        intents.messages = True
-        intents.message_content = True
-        intents.moderation = True
-
         super().__init__(
             command_prefix=get_prefix,
             intents=intents,
+            case_insensitive=True,
             help_command=None
         )
 
     async def setup_hook(self):
 
-        # Initialize SQLite database
-        await initialize_database()
+        # DATABASE INITIALIZATION
+        try:
 
-        logger.info("Chess King database initialized.")
+            await initialize_database()
 
-        # Load command extensions
-        if not os.path.isdir(COMMANDS_FOLDER):
-            os.makedirs(COMMANDS_FOLDER, exist_ok=True)
+            logger.info("Database initialized successfully.")
 
+        except Exception:
+
+            logger.exception("Database initialization failed.")
+            raise
+
+        # COMMANDS DIRECTORY
+        os.makedirs(COMMANDS_FOLDER, exist_ok=True)
+
+        # AUTOMATIC COMMAND LOADING
         for filename in sorted(os.listdir(COMMANDS_FOLDER)):
 
             if not filename.endswith(".py"):
@@ -106,42 +130,59 @@ class ChessKingBot(commands.Bot):
             extension = f"{COMMANDS_FOLDER}.{filename[:-3]}"
 
             try:
+
                 await self.load_extension(extension)
+
                 logger.info("Loaded extension: %s", extension)
 
             except Exception:
-                logger.exception("Failed to load extension: %s", extension)
 
-        # Sync global slash commands
+                logger.exception(
+                    "Failed to load extension: %s",
+                    extension
+                )
+
+        # GLOBAL SLASH COMMAND SYNC
         try:
+
             synced = await self.tree.sync()
-            logger.info("Synced %s global slash commands.", len(synced))
+
+            logger.info(
+                "Successfully synced %s slash commands.",
+                len(synced)
+            )
 
         except Exception:
+
             logger.exception("Slash command synchronization failed.")
 
 
 # ============================================================
-# CREATE BOT
+# CHESS KING | CREATE BOT
 # ============================================================
 
 bot = ChessKingBot()
 
 
 # ============================================================
-# EVENTS
+# CHESS KING | READY EVENT
 # ============================================================
 
 @bot.event
 async def on_ready():
 
-    logger.info("====================================")
+    logger.info("========================================")
     logger.info("CHESS KING IS ONLINE")
     logger.info("Bot Name: %s", bot.user)
     logger.info("Bot ID: %s", bot.user.id)
-    logger.info("Servers: %s", len(bot.guilds))
-    logger.info("====================================")
+    logger.info("Connected Servers: %s", len(bot.guilds))
+    logger.info("Default Prefix: %s", DEFAULT_PREFIX)
+    logger.info("========================================")
 
+
+# ============================================================
+# CHESS KING | PREFIX COMMAND ERRORS
+# ============================================================
 
 @bot.event
 async def on_command_error(ctx, error):
@@ -150,15 +191,24 @@ async def on_command_error(ctx, error):
         return
 
     if isinstance(error, commands.MissingPermissions):
-        await ctx.send("You don't have permission to use this command.")
+
+        await ctx.send(
+            "You don't have permission to use this command."
+        )
         return
 
     if isinstance(error, commands.BotMissingPermissions):
-        await ctx.send("Chess King is missing the required permissions.")
+
+        await ctx.send(
+            "Chess King is missing the required permissions."
+        )
         return
 
     if isinstance(error, commands.MissingRequiredArgument):
-        await ctx.send("You're missing a required command argument.")
+
+        await ctx.send(
+            "You're missing a required command argument."
+        )
         return
 
     logger.error(
@@ -169,30 +219,41 @@ async def on_command_error(ctx, error):
 
 
 # ============================================================
-# GLOBAL ERROR HANDLER
+# CHESS KING | GLOBAL ERROR HANDLER
 # ============================================================
 
 @bot.event
 async def on_error(event, *args, **kwargs):
 
-    logger.exception("Unexpected error in event: %s", event)
+    logger.exception(
+        "Unexpected error in event: %s",
+        event
+    )
 
 
 # ============================================================
-# START CHESS KING
+# CHESS KING | START BOT
 # ============================================================
 
 async def main():
 
     if not TOKEN:
+
         raise RuntimeError(
             "DISCORD_TOKEN is missing from Render environment variables!"
         )
 
+    logger.info("Starting Chess King...")
+
     async with bot:
+
         await bot.start(TOKEN)
 
 
+# ============================================================
+# RUN
+# ============================================================
+
 if __name__ == "__main__":
-    import asyncio
+
     asyncio.run(main())
